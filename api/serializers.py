@@ -43,7 +43,6 @@ class CategoriaSerializer(serializers.ModelSerializer):
 
 class VideojuegoSerializer(serializers.ModelSerializer):
     id = serializers.CharField(read_only=True)
-    categoria = ObjectIdRelatedField(queryset=Categoria.objects.all())
     categoria_nombre = serializers.ReadOnlyField(source='categoria.nombre')
 
     class Meta:
@@ -64,12 +63,32 @@ class VideojuegoSerializer(serializers.ModelSerializer):
 
 class DetallePedidoSerializer(serializers.ModelSerializer):
     id = serializers.CharField(read_only=True)
-    videojuego_titulo = serializers.ReadOnlyField(source='videojuego.titulo')
+
+    pedido = ObjectIdRelatedField(read_only=True)
+
+    videojuego = ObjectIdRelatedField(read_only=True)
+
+    videojuego_titulo = serializers.ReadOnlyField(
+        source='videojuego.titulo'
+    )
 
     class Meta:
         model = DetallePedido
-        fields = ['id', 'pedido', 'videojuego', 'videojuego_titulo', 'cantidad', 'precio_unitario', 'subtotal']
-        read_only_fields = ['precio_unitario', 'subtotal']
+
+        fields = [
+            'id',
+            'pedido',
+            'videojuego',
+            'videojuego_titulo',
+            'cantidad',
+            'precio_unitario',
+            'subtotal'
+        ]
+
+        read_only_fields = [
+            'precio_unitario',
+            'subtotal'
+        ]
 
     def validate(self, data):
         videojuego = data['videojuego']
@@ -280,19 +299,5 @@ class PedidoActualizarSerializer(serializers.Serializer):
 # SERIALIZER PARA MODIFICAR CANTIDADES DE DETALLES
 
 class DetallePedidoActualizarSerializer(serializers.Serializer):
-
-    cantidad = serializers.IntegerField(min_value=1)
-
-# SERIALIZER PARA CREAR DETALLES DE PEDIDO
-
-class DetallePedidoCreateSerializer(serializers.Serializer):
-
-    pedido = ObjectIdRelatedField(
-        queryset=Pedido.objects.all()
-    )
-
-    videojuego = ObjectIdRelatedField(
-        queryset=Videojuego.objects.all()
-    )
 
     cantidad = serializers.IntegerField(min_value=1)
