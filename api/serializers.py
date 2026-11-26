@@ -43,6 +43,10 @@ class CategoriaSerializer(serializers.ModelSerializer):
 
 class VideojuegoSerializer(serializers.ModelSerializer):
     id = serializers.CharField(read_only=True)
+    # Evita que DRF intente serializar directamente el ObjectId de MongoDB.
+    categoria = ObjectIdRelatedField(
+        queryset=Categoria.objects.all()
+    )
     categoria_nombre = serializers.ReadOnlyField(source='categoria.nombre')
 
     class Meta:
