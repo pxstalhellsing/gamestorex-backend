@@ -5,6 +5,29 @@ from bson import ObjectId
 from bson.errors import InvalidId
 
 
+# Normaliza identificadores BSON antes de que DRF genere la respuesta JSON.
+def normalizar_objectid(valor):
+    if isinstance(valor, ObjectId):
+        return str(valor)
+
+    if isinstance(valor, dict):
+        return {clave: normalizar_objectid(contenido) for clave, contenido in valor.items()}
+
+    if isinstance(valor, list):
+        return [normalizar_objectid(elemento) for elemento in valor]
+
+    if isinstance(valor, tuple):
+        return [normalizar_objectid(elemento) for elemento in valor]
+
+    return valor
+
+
+class MongoObjectIdModelSerializer(serializers.ModelSerializer):
+    @property
+    def data(self):
+        return normalizar_objectid(super().data)
+
+
 # CAMPO PERSONALIZADO PARA REFERENCIAS OBJECTID
 
 
@@ -32,7 +55,7 @@ class ObjectIdRelatedField(serializers.RelatedField):
 
 # SERIALIZER DE CATEGORÍAS
 
-class CategoriaSerializer(serializers.ModelSerializer):
+class CategoriaSerializer(MongoObjectIdModelSerializer):
     id = serializers.CharField(read_only=True)
 
     class Meta:
@@ -41,7 +64,7 @@ class CategoriaSerializer(serializers.ModelSerializer):
 
 # SERIALIZER DE CATEGORÍAS
 
-class VideojuegoSerializer(serializers.ModelSerializer):
+class VideojuegoSerializer(MongoObjectIdModelSerializer):
     id = serializers.CharField(read_only=True)
     # Evita que DRF intente serializar directamente el ObjectId de MongoDB.
     categoria = ObjectIdRelatedField(
@@ -65,7 +88,7 @@ class VideojuegoSerializer(serializers.ModelSerializer):
 
 # SERIALIZER DE DETALLES DE PEDIDO 
 
-class DetallePedidoSerializer(serializers.ModelSerializer):
+class DetallePedidoSerializer(MongoObjectIdModelSerializer):
     id = serializers.CharField(read_only=True)
 
     pedido = ObjectIdRelatedField(read_only=True)
@@ -151,7 +174,7 @@ class DetallePedidoCreateSerializer(serializers.Serializer):
 
 # SERIALIZER PARA CONSULTAR PEDIDOS
 
-class PedidoSerializer(serializers.ModelSerializer):
+class PedidoSerializer(MongoObjectIdModelSerializer):
     id = serializers.CharField(read_only=True)
     detalles = DetallePedidoSerializer(many=True, read_only=True)
 
