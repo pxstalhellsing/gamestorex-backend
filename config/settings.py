@@ -92,6 +92,7 @@ INSTALLED_APPS = [
     "django_mongodb_backend",
     'api.apps.ApiConfig',
 
+    "corsheaders",
 ]
 
 
