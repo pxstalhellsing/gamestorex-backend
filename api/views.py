@@ -5,6 +5,7 @@ from bson.errors import InvalidId
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
+from django_mongodb_backend import transaction
 
 from .models import (
     Categoria,
@@ -20,8 +21,7 @@ from .serializers import (
     PedidoCreateSerializer,
     PedidoActualizarSerializer,
     DetallePedidoSerializer,
-    DetallePedidoCreateSerializer,
-    DetallePedidoActualizarSerializer
+    DetallePedidoCreateSerializer
 )
 
 
@@ -191,9 +191,9 @@ def videojuego_lista(request):
 
         videojuegos = Videojuego.objects.all()
 
-        # Buscar por título.
+        # Buscar por título (se acepta "search" como alias).
 
-        buscar = request.query_params.get("buscar")
+        buscar = request.query_params.get("buscar") or request.query_params.get("search")
 
         if buscar:
             videojuegos = videojuegos.filter(
@@ -228,6 +228,23 @@ def videojuego_lista(request):
             videojuegos = videojuegos.filter(
                 categoria_id=categoria_object_id
             )
+
+        # Filtrar por disponibilidad de stock.
+
+        disponibles = request.query_params.get("disponibles")
+
+        if disponibles is not None:
+            valor_disponibles = disponibles.strip().lower()
+
+            if valor_disponibles in ["true", "1", "si", "sí"]:
+                videojuegos = videojuegos.filter(stock__gt=0)
+            elif valor_disponibles in ["false", "0", "no"]:
+                videojuegos = videojuegos.filter(stock__lte=0)
+            else:
+                return Response(
+                    {"error": "El filtro disponibles debe ser true o false."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
         serializer = VideojuegoSerializer(
             videojuegos,
@@ -361,7 +378,7 @@ def pedido_lista(request):
         status=status.HTTP_400_BAD_REQUEST
     )
 
-    @api_view(["GET", "PATCH", "DELETE"])
+@api_view(["GET", "PATCH", "DELETE"])
 def pedido_detalle(request, pk):
 
     pedido = obtener_objeto(Pedido, pk)
@@ -488,3 +505,124 @@ def pedido_detalle(request, pk):
         return Response(
             status=status.HTTP_204_NO_CONTENT
         )
+
+
+# DETALLES DE PEDIDO
+
+@api_view(["GET", "POST"])
+def detalle_pedido_lista(request):
+
+    if request.method == "GET":
+
+        detalles = DetallePedido.objects.all()
+
+        serializer = DetallePedidoSerializer(
+            detalles,
+            many=True
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+    serializer = DetallePedidoCreateSerializer(
+        data=request.data
+    )
+
+    if not serializer.is_valid():
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    datos = serializer.validated_data
+    cantidad = datos["cantidad"]
+
+    with transaction.atomic():
+
+        pedido = Pedido.objects.get(pk=datos["pedido"].pk)
+        videojuego = Videojuego.objects.get(pk=datos["videojuego"].pk)
+
+        if pedido.estado != "PENDIENTE":
+            return Response(
+                {"error": "Solo se pueden modificar los detalles de pedidos pendientes."},
+                status=status.HTTP_409_CONFLICT
+            )
+
+        if videojuego.stock < cantidad:
+            return Response(
+                {
+                    "error": (
+                        f"Stock insuficiente. Disponible: {videojuego.stock}; "
+                        f"solicitado: {cantidad}."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        precio = Decimal(str(videojuego.precio))
+        subtotal = calcular_subtotal(precio, cantidad)
+
+        videojuego.stock -= cantidad
+        videojuego.save(update_fields=["stock"])
+
+        detalle = DetallePedido.objects.create(
+            pedido=pedido,
+            videojuego=videojuego,
+            cantidad=cantidad,
+            precio_unitario=precio,
+            subtotal=subtotal
+        )
+
+        pedido.total += subtotal
+        pedido.save(update_fields=["total"])
+
+    return Response(
+        DetallePedidoSerializer(detalle).data,
+        status=status.HTTP_201_CREATED
+    )
+
+
+@api_view(["GET", "DELETE"])
+def detalle_pedido_item(request, pk):
+
+    detalle = obtener_objeto(DetallePedido, pk)
+
+    if detalle is None:
+        return Response(
+            {"error": "Detalle de pedido no encontrado."},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    if request.method == "GET":
+        return Response(
+            DetallePedidoSerializer(detalle).data,
+            status=status.HTTP_200_OK
+        )
+
+    pedido_id = detalle.pedido_id
+
+    with transaction.atomic():
+
+        pedido = Pedido.objects.get(pk=pedido_id)
+
+        if pedido.estado != "PENDIENTE":
+            return Response(
+                {"error": "Solo se pueden eliminar detalles de pedidos pendientes."},
+                status=status.HTTP_409_CONFLICT
+            )
+
+        videojuego = Videojuego.objects.get(pk=detalle.videojuego_id)
+
+        videojuego.stock += detalle.cantidad
+        videojuego.save(update_fields=["stock"])
+
+        pedido.total -= detalle.subtotal
+        pedido.save(update_fields=["total"])
+
+        detalle.delete()
+
+    return Response(status=status.HTTP_204_NO_CONTENT)
+

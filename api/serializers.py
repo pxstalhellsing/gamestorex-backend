@@ -110,6 +110,41 @@ class DetallePedidoEntradaSerializer(serializers.Serializer):
 
     cantidad = serializers.IntegerField(min_value=1)
 
+
+# SERIALIZER PARA AGREGAR UN VIDEOJUEGO A UN PEDIDO EXISTENTE
+
+class DetallePedidoCreateSerializer(serializers.Serializer):
+
+    pedido = ObjectIdRelatedField(
+        queryset=Pedido.objects.all()
+    )
+
+    videojuego = ObjectIdRelatedField(
+        queryset=Videojuego.objects.all()
+    )
+
+    cantidad = serializers.IntegerField(min_value=1)
+
+    def validate(self, data):
+
+        pedido = data["pedido"]
+        videojuego = data["videojuego"]
+        cantidad = data["cantidad"]
+
+        if pedido.estado != "PENDIENTE":
+            raise serializers.ValidationError(
+                "Solo se pueden modificar los detalles de pedidos pendientes."
+            )
+
+        if videojuego.stock < cantidad:
+            raise serializers.ValidationError(
+                f"Stock insuficiente. Disponible: {videojuego.stock}; "
+                f"solicitado: {cantidad}."
+            )
+
+        return data
+
+
 # SERIALIZER PARA CONSULTAR PEDIDOS
 
 class PedidoSerializer(serializers.ModelSerializer):

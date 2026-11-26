@@ -75,6 +75,9 @@ DATABASE_ROUTERS = [
 
 INSTALLED_APPS = [
 
+    # CORS para permitir solicitudes desde el frontend React
+    "corsheaders",
+
     # Django REST Framework
     "rest_framework",
 
@@ -91,8 +94,6 @@ INSTALLED_APPS = [
     # Backend de MongoDB
     "django_mongodb_backend",
     'api.apps.ApiConfig',
-
-    "corsheaders",
 ]
 
 
@@ -103,12 +104,12 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
 ]
 
 
